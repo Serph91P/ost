@@ -1,0 +1,49 @@
+name: OST PR 289 test package
+on:
+  push:
+    branches: [test/ost-pr-289-a0e3847f]
+permissions:
+  contents: read
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    container:
+      image: ubuntu:26.04
+      options: --tmpfs /cargo:exec,size=4g
+    env:
+      EXPECTED_HEAD: a0e3847f61fba17461ea748cfe74945b201031c0
+      V: 0.5.0-pr289
+      CARGO_HOME: /cargo
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: a0e3847f61fba17461ea748cfe74945b201031c0
+          persist-credentials: false
+      - name: Dependencies and exact source
+        run: |
+          set -eu
+          sh desktop/packaging/build-deb.sh --deps-only
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git status --porcelain)"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          apt-get install -y -q --no-install-recommends liblayershellqtinterface-dev layer-shell-qt curl file \
+            patchelf nlohmann-json3-dev cimg-dev libpng-dev libjpeg-dev
+      - name: Build and verify Linux package
+        run: |
+          set -eu
+          sh desktop/packaging/build-deb.sh "$V" out
+          sh desktop/packaging/test-deb-install.sh out
+          sh desktop/packaging/build-appimage.sh "$V" "$PWD/appimage"
+          (cd appimage && sha256sum "OST-$V-x86_64.AppImage" > SHA256SUMS && printf '%s\n' "$EXPECTED_HEAD" > SOURCE_HEAD)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ost-pr289-a0e3847f-linux
+          path: |
+            appimage/OST-0.5.0-pr289-x86_64.AppImage
+            appimage/SHA256SUMS
+            appimage/SOURCE_HEAD
+          if-no-files-found: error
+          retention-days: 7
