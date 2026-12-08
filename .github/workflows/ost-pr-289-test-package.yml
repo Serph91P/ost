@@ -29,10 +29,11 @@ jobs:
       - name: Dependencies and exact source
         run: |
           set -eu
+          test "$PWD" = "$GITHUB_WORKSPACE"
+          test "$(git -c safe.directory="$PWD" rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test -z "$(git -c safe.directory="$PWD" status --porcelain)"
+          echo "SOURCE_DATE_EPOCH=$(git -c safe.directory="$PWD" log -1 --format=%ct)" >> "$GITHUB_ENV"
           sh desktop/packaging/build-deb.sh --deps-only
-          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
-          test -z "$(git status --porcelain)"
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
           apt-get install -y -q --no-install-recommends liblayershellqtinterface-dev layer-shell-qt curl file \
             patchelf nlohmann-json3-dev cimg-dev libpng-dev libjpeg-dev
       - name: Build and verify Linux package
